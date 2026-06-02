@@ -1,0 +1,243 @@
+const User = require('../models/User');
+
+const Tenant = require('../models/Tenant');
+
+// Helper to get token from model and send response
+const sendTokenResponse = async (user, statusCode, res) => {
+    const token = user.getSignedJwtToken();
+
+    let subStatus = null;
+    if (user.role === 'GymAdmin' && user.tenantId) {
+        const tenant = await Tenant.findOne({ subdomain: user.tenantId });
+        if (tenant) {
+            subStatus = tenant.subscriptionStatus;
+        }
+    } else if (user.role === 'User') {
+        subStatus = user.subscriptionStatus;
+    }
+
+    res.status(statusCode).json({
+        success: true,
+        token,
+        user: {
+            id: user._id,
+            name: user.name,
+            mobileNumber: user.mobileNumber,
+            role: user.role,
+            tenantId: user.tenantId,
+            isPinSet: user.isPinSet,
+            subscriptionStatus: subStatus
+        }
+    });
+};
+
+// @desc    Send OTP for First Login, Forgot PIN, or Admin Login
+// @route   POST /api/v1/auth/send-otp
+// @access  Public
+exports.sendOtp = async (req, res) => {
+    try {
+        const { mobileNumber } = req.body;
+
+        if (!mobileNumber) {
+            return res.status(400).json({ success: false, error: 'Please provide a mobile number' });
+        }
+
+        const user = await User.findOne({ mobileNumber });
+        if (!user) {
+            return res.status(404).json({ success: false, error: 'Account not found. Please contact your gym admin.' });
+        }
+
+        // Generate 4 digit OTP
+        const otpCode = Math.floor(1000 + Math.random() * 9000).toString();
+        const otpExpiry = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+
+        user.otpCode = otpCode;
+        user.otpExpiry = otpExpiry;
+        await user.save({ validateBeforeSave: false });
+
+        // MOCK SMS SENDING
+        console.log(`\n================================`);
+        console.log(`📱 MOCK SMS TO ${mobileNumber}`);
+        console.log(`🔑 OTP CODE: ${otpCode}`);
+        console.log(`================================\n`);
+
+        res.status(200).json({ success: true, message: 'OTP sent successfully' });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+};
+
+// @desc    Verify OTP
+// @route   POST /api/v1/auth/verify-otp
+// @access  Public
+exports.verifyOtp = async (req, res) => {
+    try {
+        const { mobileNumber, otp } = req.body;
+
+        if (!mobileNumber || !otp) {
+            return res.status(400).json({ success: false, error: 'Please provide mobile number and OTP' });
+        }
+
+        const user = await User.findOne({ mobileNumber }).select('+otpCode +otpExpiry');
+        if (!user) {
+            return res.status(404).json({ success: false, error: 'Account not found' });
+        }
+
+        if (user.otpCode !== otp || user.otpExpiry < new Date()) {
+            return res.status(400).json({ success: false, error: 'Invalid or expired OTP' });
+        }
+
+        // OTP Valid. Clear it.
+        user.otpCode = undefined;
+        user.otpExpiry = undefined;
+        await user.save({ validateBeforeSave: false });
+
+        res.status(200).json({
+            success: true,
+            message: 'OTP verified successfully',
+            isPinSet: user.isPinSet,
+            role: user.role
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+};
+
+// @desc    Create PIN for the first time or forgot PIN
+// @route   POST /api/v1/auth/create-pin
+// @access  Public
+exports.createPin = async (req, res) => {
+    try {
+        const { mobileNumber, pin } = req.body;
+
+        if (!mobileNumber || !pin || pin.length !== 4) {
+            return res.status(400).json({ success: false, error: 'Please provide a valid 4-digit PIN' });
+        }
+
+        const user = await User.findOne({ mobileNumber });
+        if (!user) {
+            return res.status(404).json({ success: false, error: 'Account not found' });
+        }
+
+        user.pinHash = pin; // Pre-save hook will hash this
+        user.isPinSet = true;
+        user.failedPinAttempts = 0;
+        user.lockUntil = undefined;
+        await user.save();
+
+        await sendTokenResponse(user, 200, res);
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+};
+
+// @desc    Login via PIN (Daily login for User/Trainer)
+// @route   POST /api/v1/auth/login-pin
+// @access  Public
+exports.loginPin = async (req, res) => {
+    try {
+        const { mobileNumber, pin } = req.body;
+
+        if (!mobileNumber || !pin) {
+            return res.status(400).json({ success: false, error: 'Please provide mobile number and PIN' });
+        }
+
+        const user = await User.findOne({ mobileNumber }).select('+pinHash');
+        if (!user) {
+            return res.status(404).json({ success: false, error: 'Account not found' });
+        }
+
+        if (!user.isPinSet) {
+            return res.status(400).json({ success: false, error: 'PIN not set. Please use forgot PIN flow.' });
+        }
+
+        // Check lock status
+        if (user.lockUntil && user.lockUntil > new Date()) {
+            return res.status(403).json({ success: false, error: 'Account locked due to too many failed attempts. Try again later or reset PIN.' });
+        }
+
+        const isMatch = await user.matchPin(pin);
+
+        if (!isMatch) {
+            user.failedPinAttempts += 1;
+            if (user.failedPinAttempts >= 5) {
+                user.lockUntil = new Date(Date.now() + 15 * 60 * 1000); // Lock for 15 mins
+            }
+            await user.save({ validateBeforeSave: false });
+            return res.status(401).json({ success: false, error: 'Invalid PIN' });
+        }
+
+        // Success - reset attempts
+        user.failedPinAttempts = 0;
+        user.lockUntil = undefined;
+        await user.save({ validateBeforeSave: false });
+
+        await sendTokenResponse(user, 200, res);
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+};
+
+// @desc    Admin Login verification (Requires OTP check directly before PIN verify)
+// @route   POST /api/v1/auth/admin-pin-verify
+// @access  Public
+exports.adminPinVerify = async (req, res) => {
+    try {
+        // We require OTP to be verified FIRST. The client flow:
+        // 1. send-otp
+        // 2. Client inputs OTP + PIN together for Admin.
+        const { mobileNumber, otp, pin } = req.body;
+
+        if (!mobileNumber || !otp || !pin) {
+            return res.status(400).json({ success: false, error: 'Mobile, OTP, and PIN are required for Admin login' });
+        }
+
+        const user = await User.findOne({ mobileNumber }).select('+pinHash +otpCode +otpExpiry');
+        
+        if (!user || (user.role !== 'GymAdmin' && user.role !== 'SuperAdmin')) {
+            return res.status(403).json({ success: false, error: 'Not authorized for Admin portal' });
+        }
+
+        // Verify OTP
+        if (user.otpCode !== otp || user.otpExpiry < new Date()) {
+            return res.status(400).json({ success: false, error: 'Invalid or expired OTP' });
+        }
+
+        // Verify PIN
+        const isMatch = await user.matchPin(pin);
+        if (!isMatch) {
+            user.failedPinAttempts += 1;
+            if (user.failedPinAttempts >= 5) {
+                user.lockUntil = new Date(Date.now() + 15 * 60 * 1000);
+            }
+            await user.save({ validateBeforeSave: false });
+            return res.status(401).json({ success: false, error: 'Invalid PIN' });
+        }
+
+        // Success!
+        user.otpCode = undefined;
+        user.otpExpiry = undefined;
+        user.failedPinAttempts = 0;
+        user.lockUntil = undefined;
+        await user.save({ validateBeforeSave: false });
+
+        await sendTokenResponse(user, 200, res);
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+};
+
+// @desc    Get current logged in user
+// @route   GET /api/v1/auth/me
+// @access  Private
+exports.getMe = async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id);
+        res.status(200).json({
+            success: true,
+            data: user
+        });
+    } catch (error) {
+        res.status(400).json({ success: false, error: error.message });
+    }
+};
