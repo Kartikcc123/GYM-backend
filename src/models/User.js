@@ -7,6 +7,14 @@ const userSchema = new mongoose.Schema({
         type: String,
         required: function () { return this.role !== 'SuperAdmin'; } // SuperAdmin doesn't belong to a tenant
     },
+    isActive: {
+        type: Boolean,
+        default: true
+    },
+    hasAccess: {
+        type: Boolean,
+        default: true
+    },
     name: {
         type: String,
         required: [true, 'Please add a name']
@@ -58,6 +66,20 @@ const userSchema = new mongoose.Schema({
         enum: ['Weight Loss', 'Weight Gain', 'Body Building', 'Muscle Gain', 'Strength Training', 'Fitness Maintenance', 'Cardio Improvement', 'Sports Performance', 'None'],
         default: 'None'
     },
+    gender: {
+        type: String,
+        enum: ['Male', 'Female', 'Other', 'Prefer not to say'],
+        default: 'Prefer not to say'
+    },
+    experience: {
+        type: String // e.g. '5 years' (primarily for trainers)
+    },
+    specialization: {
+        type: String // e.g. 'Yoga, Crossfit' (primarily for trainers)
+    },
+    membershipPlan: {
+        type: String // e.g. 'Gold', 'Annual' (primarily for members)
+    },
     dietPreference: {
         type: String,
         enum: ['Vegetarian', 'Non Vegetarian', 'Vegan', 'Custom', 'None'],
@@ -78,8 +100,8 @@ const userSchema = new mongoose.Schema({
     }
 });
 
-// Ensure mobile is unique per tenant (A user can theoretically join two different gyms with the same mobile)
-userSchema.index({ mobileNumber: 1, tenantId: 1 }, { unique: true });
+// Ensure mobile is globally unique
+userSchema.index({ mobileNumber: 1 }, { unique: true });
 
 // Encrypt PIN using bcrypt
 userSchema.pre('save', async function () {

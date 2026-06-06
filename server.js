@@ -13,8 +13,12 @@ const app = express();
 // Middlewares
 app.use(express.json());
 app.use(cors());
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: false })); // Allow loading images from different origins
 app.use(morgan('dev'));
+
+// Serve static files from the uploads directory
+const path = require('path');
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Tenant Identification Middleware (Example placeholder)
 const { identifyTenant } = require('./src/middlewares/tenantMiddleware');
@@ -28,8 +32,9 @@ app.use('/api/v1/diet', require('./src/routes/dietRoutes'));
 app.use('/api/v1/attendance', require('./src/routes/attendanceRoutes'));
 app.use('/api/v1/products', require('./src/routes/productRoutes'));
 app.use('/api/v1/payments', require('./src/routes/paymentRoutes'));
-// app.use('/api/v1/users', require('./src/routes/userRoutes'));
+app.use('/api/v1/admin', require('./src/routes/adminUserRoutes'));
 app.use('/api/v1/superadmin', require('./src/routes/superadmin/index'));
+app.use('/api/v1/upload', require('./src/routes/uploadRoutes'));
 
 app.get('/health', (req, res) => {
     res.status(200).json({ status: 'active', timestamp: new Date() });

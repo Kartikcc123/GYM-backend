@@ -37,9 +37,12 @@ exports.getWorkouts = async (req, res) => {
     try {
         let query = { tenantId: req.user.tenantId };
         
-        // If user is a normal User, only show their assigned workouts
+        // If user is a normal User, show global workouts (no users assigned) or specifically assigned
         if (req.user.role === 'User') {
-            query.assignedUsers = req.user.id;
+            query.$or = [
+                { assignedUsers: { $size: 0 } },
+                { assignedUsers: req.user.id }
+            ];
         }
 
         const workouts = await Workout.find(query);

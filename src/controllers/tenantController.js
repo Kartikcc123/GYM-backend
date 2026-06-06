@@ -27,8 +27,7 @@ exports.registerGym = async (req, res) => {
             email: email,
             phone: mobileNumber,
             address: address || '',
-            subscriptionStatus: 'pending_payment', // Set to pending until Razorpay payment
-            subscriptionPlan: 'basic'
+            subscriptionStatus: 'pending_payment' // Set to pending until Razorpay payment
         });
 
         // Create Gym Admin
