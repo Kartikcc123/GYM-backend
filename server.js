@@ -36,6 +36,10 @@ app.use('/api/v1/admin', require('./src/routes/adminUserRoutes'));
 app.use('/api/v1/superadmin', require('./src/routes/superadmin/index'));
 app.use('/api/v1/upload', require('./src/routes/uploadRoutes'));
 
+app.get('/', (req, res) => {
+    res.status(200).send('Gym Backend API is running');
+});
+
 app.get('/health', (req, res) => {
     res.status(200).json({ status: 'active', timestamp: new Date() });
 });
