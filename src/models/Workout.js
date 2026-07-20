@@ -25,6 +25,11 @@ const workoutSchema = new mongoose.Schema({
         type: String, // AWS S3 URL
         required: true
     },
+    durationSeconds: {
+        type: Number,
+        required: true,
+        min: 1
+    },
     thumbnailUrl: {
         type: String
     },
