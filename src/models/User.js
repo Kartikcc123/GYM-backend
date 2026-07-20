@@ -71,6 +71,16 @@ const userSchema = new mongoose.Schema({
         enum: ['Weight Loss', 'Weight Gain', 'Body Building', 'Muscle Gain', 'Strength Training', 'Fitness Maintenance', 'Cardio Improvement', 'Sports Performance', 'None'],
         default: 'None'
     },
+    weightKg: {
+        type: Number,
+        min: [1, 'Weight must be greater than 0'],
+        max: [500, 'Weight must be 500 kg or less']
+    },
+    heightCm: {
+        type: Number,
+        min: [30, 'Height must be at least 30 cm'],
+        max: [300, 'Height must be 300 cm or less']
+    },
     gender: {
         type: String,
         enum: ['Male', 'Female', 'Other', 'Prefer not to say'],

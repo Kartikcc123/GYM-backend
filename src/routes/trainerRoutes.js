@@ -16,7 +16,7 @@ router.get('/users', async (req, res) => {
             assignedTrainer: req.user.id,
             isActive: true,
             hasAccess: true
-        }).select('name mobileNumber gender fitnessGoal dietPreference membershipPlan subscriptionStatus');
+        }).select('name mobileNumber gender weightKg heightCm fitnessGoal dietPreference membershipPlan subscriptionStatus');
 
         res.status(200).json({ success: true, count: users.length, data: users });
     } catch (error) {
