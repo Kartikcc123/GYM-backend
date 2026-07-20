@@ -6,14 +6,14 @@ const User = require('../models/User');
 // @access  Public
 exports.registerGym = async (req, res) => {
     try {
-        const { gymName, ownerName, mobileNumber, email, address, pin } = req.body;
+        const { gymName, ownerName, mobileNumber, email, address, password } = req.body;
 
-        if (!gymName || !ownerName || !mobileNumber || !email || !pin) {
-            return res.status(400).json({ success: false, error: 'Please provide all required fields including a 4-digit PIN.' });
+        if (!gymName || !ownerName || !mobileNumber || !email || !password) {
+            return res.status(400).json({ success: false, error: 'Please provide all required fields including a password.' });
         }
 
-        if (pin.length !== 4) {
-            return res.status(400).json({ success: false, error: 'Admin PIN must be exactly 4 digits.' });
+        if (password.length < 6) {
+            return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
         }
 
         // Generate a unique tenant ID (subdomain equivalent) based on gym name and a random string
@@ -36,8 +36,7 @@ exports.registerGym = async (req, res) => {
             mobileNumber: mobileNumber,
             role: 'GymAdmin',
             tenantId: subdomain,
-            pinHash: pin, // Pre-save hook will hash this
-            isPinSet: true
+            passwordHash: password
         });
 
         // Generate token for auto-login

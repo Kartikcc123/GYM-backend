@@ -47,7 +47,7 @@ const seedUsers = async () => {
         await User.create({
             name: 'Gym Admin',
             email: 'admin@gym.com',
-            password: 'password123',
+            passwordHash: 'password123',
             mobileNumber: '0987654321',
             role: 'GymAdmin',
             tenantId: 'gym_001_demo'
@@ -63,7 +63,7 @@ const seedUsers = async () => {
         await User.create({
             name: 'Gym Trainer',
             email: 'trainer@gym.com',
-            password: 'password123',
+            passwordHash: 'password123',
             mobileNumber: '1112223333',
             role: 'Trainer',
             tenantId: 'gym_001_demo'
@@ -79,7 +79,7 @@ const seedUsers = async () => {
         await User.create({
             name: 'Gym Member',
             email: 'user@gym.com',
-            password: 'password123',
+            passwordHash: 'password123',
             mobileNumber: '9998887777',
             role: 'User',
             tenantId: 'gym_001_demo'

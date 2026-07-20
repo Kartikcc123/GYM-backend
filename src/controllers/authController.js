@@ -31,6 +31,59 @@ const sendTokenResponse = async (user, statusCode, res) => {
     });
 };
 
+// @desc    Verify the initial password and create a daily-login PIN
+// @route   POST /api/v1/auth/setup-pin-with-password
+// @access  Public
+exports.setupPinWithPassword = async (req, res) => {
+    try {
+        let { mobileNumber, password, pin } = req.body;
+        if (!mobileNumber || !password || pin === undefined || pin.toString().length !== 4) {
+            return res.status(400).json({ success: false, error: 'Please provide mobile number, password, and a valid 4-digit PIN' });
+        }
+
+        const user = await User.findOne({ mobileNumber }).select('+passwordHash');
+        if (!user || !(await user.matchPassword(password))) {
+            return res.status(401).json({ success: false, error: 'Invalid mobile number or password' });
+        }
+        if (user.isActive === false || user.hasAccess === false) {
+            return res.status(403).json({ success: false, error: 'Account disabled. Contact your gym administrator.' });
+        }
+
+        pin = pin.toString();
+        user.pinHash = pin;
+        user.isPinSet = true;
+        user.failedPinAttempts = 0;
+        user.lockUntil = undefined;
+        await user.save();
+
+        await sendTokenResponse(user, 200, res);
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+};
+
+// Validate the one-time initial password before showing the PIN setup screen.
+exports.verifyInitialPassword = async (req, res) => {
+    try {
+        const { mobileNumber, password } = req.body;
+        if (!mobileNumber || !password) {
+            return res.status(400).json({ success: false, error: 'Please provide mobile number and password' });
+        }
+
+        const user = await User.findOne({ mobileNumber }).select('+passwordHash');
+        if (!user || !(await user.matchPassword(password))) {
+            return res.status(401).json({ success: false, error: 'Invalid mobile number or password' });
+        }
+        if (user.isActive === false || user.hasAccess === false) {
+            return res.status(403).json({ success: false, error: 'Account disabled. Contact your gym administrator.' });
+        }
+
+        res.status(200).json({ success: true });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+};
+
 // @desc    Check if mobile number exists (Login Discovery)
 // @route   POST /api/v1/auth/check-mobile
 // @access  Public
@@ -348,6 +401,7 @@ exports.updateMe = async (req, res) => {
         // Prevent updating sensitive fields
         delete updates.mobileNumber;
         delete updates.pinHash;
+        delete updates.passwordHash;
         delete updates.role;
         delete updates.tenantId;
         delete updates.isActive;
@@ -430,4 +484,3 @@ exports.getGymTrainers = async (req, res) => {
         res.status(400).json({ success: false, error: error.message });
     }
 };
-

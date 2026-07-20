@@ -35,6 +35,10 @@ const userSchema = new mongoose.Schema({
         enum: ['User', 'Trainer', 'GymAdmin', 'SuperAdmin'],
         default: 'User'
     },
+    passwordHash: {
+        type: String,
+        select: false
+    },
     
     // --- New Auth Fields ---
     pinHash: {
@@ -105,12 +109,20 @@ userSchema.index({ mobileNumber: 1 }, { unique: true });
 
 // Encrypt PIN using bcrypt
 userSchema.pre('save', async function () {
-    if (!this.isModified('pinHash')) {
+    if (this.isModified('passwordHash') && this.passwordHash) {
+        const salt = await bcrypt.genSalt(10);
+        this.passwordHash = await bcrypt.hash(this.passwordHash, salt);
+    }
+    if (!this.isModified('pinHash') || !this.pinHash) {
         return;
     }
     const salt = await bcrypt.genSalt(10);
     this.pinHash = await bcrypt.hash(this.pinHash, salt);
 });
+
+userSchema.methods.matchPassword = async function (enteredPassword) {
+    return Boolean(this.passwordHash) && bcrypt.compare(enteredPassword, this.passwordHash);
+};
 
 // Sign JWT and return
 userSchema.methods.getSignedJwtToken = function () {
@@ -127,4 +139,3 @@ userSchema.methods.matchPin = async function (enteredPin) {
 };
 
 module.exports = mongoose.model('User', userSchema);
-

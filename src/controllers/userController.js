@@ -7,15 +7,22 @@ const User = require('../models/User');
 // @access  Private (GymAdmin)
 exports.addMember = async (req, res) => {
     try {
-        const { name, mobileNumber, fitnessGoal, dietPreference, gender, membershipPlan, assignedTrainer } = req.body;
+        const { name, mobileNumber, password, fitnessGoal, dietPreference, gender, membershipPlan, assignedTrainer } = req.body;
 
-        if (!name || !mobileNumber) {
-            return res.status(400).json({ success: false, error: 'Please provide name and mobile number' });
+        if (!name || !mobileNumber || !password || password.length < 6) {
+            return res.status(400).json({ success: false, error: 'Please provide name, mobile number, and a password of at least 6 characters' });
         }
 
         let user = await User.findOne({ mobileNumber });
+        if (user && user.isActive === false) {
+            await User.deleteOne({ _id: user._id });
+            user = null;
+        }
         if (user) {
-            return res.status(400).json({ success: false, message: 'Mobile number already registered.' });
+            return res.status(400).json({
+                success: false,
+                error: `Mobile number already registered as ${user.role}. Please use a different number.`
+            });
         }
 
         user = await User.create({
@@ -28,7 +35,7 @@ exports.addMember = async (req, res) => {
             gender: gender || 'Prefer not to say',
             membershipPlan: membershipPlan || 'None',
             assignedTrainer: assignedTrainer || undefined,
-            isPinSet: false,
+            passwordHash: password,
             subscriptionStatus: 'active'
         });
 
@@ -69,16 +76,16 @@ exports.updateMember = async (req, res) => {
     }
 };
 
-// @desc    Soft Delete member
+// @desc    Permanently delete member
 // @route   DELETE /api/v1/admin/members/:id
 // @access  Private (GymAdmin)
 exports.deleteMember = async (req, res) => {
     try {
-        const user = await User.findOneAndUpdate(
-            { _id: req.params.id, tenantId: req.user.tenantId, role: 'User' },
-            { isActive: false },
-            { new: true }
-        );
+        const user = await User.findOneAndDelete({
+            _id: req.params.id,
+            tenantId: req.user.tenantId,
+            role: 'User'
+        });
         if (!user) {
             return res.status(404).json({ success: false, error: 'Member not found' });
         }
@@ -95,15 +102,22 @@ exports.deleteMember = async (req, res) => {
 // @access  Private (GymAdmin)
 exports.addTrainer = async (req, res) => {
     try {
-        const { name, mobileNumber, gender, experience, specialization } = req.body;
+        const { name, mobileNumber, password, gender, experience, specialization } = req.body;
 
-        if (!name || !mobileNumber) {
-            return res.status(400).json({ success: false, error: 'Please provide name and mobile number' });
+        if (!name || !mobileNumber || !password || password.length < 6) {
+            return res.status(400).json({ success: false, error: 'Please provide name, mobile number, and a password of at least 6 characters' });
         }
 
         let user = await User.findOne({ mobileNumber });
+        if (user && user.isActive === false) {
+            await User.deleteOne({ _id: user._id });
+            user = null;
+        }
         if (user) {
-            return res.status(400).json({ success: false, message: 'Mobile number already registered.' });
+            return res.status(400).json({
+                success: false,
+                error: `Mobile number already registered as ${user.role}. Please use a different number.`
+            });
         }
 
         user = await User.create({
@@ -114,7 +128,7 @@ exports.addTrainer = async (req, res) => {
             gender: gender || 'Prefer not to say',
             experience: experience || '',
             specialization: specialization || '',
-            isPinSet: false
+            passwordHash: password
         });
 
         res.status(201).json({ success: true, data: user });
@@ -154,20 +168,58 @@ exports.updateTrainer = async (req, res) => {
     }
 };
 
-// @desc    Soft Delete trainer
+// @desc    Permanently delete trainer
 // @route   DELETE /api/v1/admin/trainers/:id
 // @access  Private (GymAdmin)
 exports.deleteTrainer = async (req, res) => {
     try {
-        const user = await User.findOneAndUpdate(
-            { _id: req.params.id, tenantId: req.user.tenantId, role: 'Trainer' },
-            { isActive: false },
-            { new: true }
-        );
+        const user = await User.findOneAndDelete({
+            _id: req.params.id,
+            tenantId: req.user.tenantId,
+            role: 'Trainer'
+        });
         if (!user) {
             return res.status(404).json({ success: false, error: 'Trainer not found' });
         }
+        await User.updateMany(
+            { tenantId: req.user.tenantId, assignedTrainer: user._id },
+            { $unset: { assignedTrainer: 1 } }
+        );
         res.status(200).json({ success: true, data: {} });
+    } catch (error) {
+        res.status(400).json({ success: false, error: error.message });
+    }
+};
+
+// @desc    Reset a member/trainer initial password and require a new PIN
+// @route   PATCH /api/v1/admin/users/:id/password
+// @access  Private (GymAdmin)
+exports.resetUserPassword = async (req, res) => {
+    try {
+        const { password } = req.body;
+        if (!password || password.length < 6) {
+            return res.status(400).json({ success: false, error: 'Password must be at least 6 characters' });
+        }
+
+        const user = await User.findOne({
+            _id: req.params.id,
+            tenantId: req.user.tenantId,
+            role: { $in: ['User', 'Trainer'] },
+            isActive: true
+        }).select('+passwordHash +pinHash');
+
+        if (!user) {
+            return res.status(404).json({ success: false, error: 'Member or trainer not found' });
+        }
+
+        user.passwordHash = password;
+        user.pinHash = undefined;
+        user.isPinSet = false;
+        user.failedPinAttempts = 0;
+        user.lockUntil = undefined;
+        await user.save();
+
+        res.status(200).json({ success: true, message: 'Password reset. User must create a new PIN on next login.' });
     } catch (error) {
         res.status(400).json({ success: false, error: error.message });
     }

@@ -2,7 +2,7 @@ const express = require('express');
 const { 
     addMember, getMembers, updateMember, deleteMember,
     addTrainer, getTrainers, updateTrainer, deleteTrainer,
-    toggleAccess, getDashboardStats
+    toggleAccess, getDashboardStats, resetUserPassword
 } = require('../controllers/userController');
 const { protect, authorize } = require('../middlewares/authMiddleware');
 
@@ -34,5 +34,6 @@ router.route('/trainers/:id')
 
 // Access Control
 router.patch('/users/:id/access', toggleAccess);
+router.patch('/users/:id/password', resetUserPassword);
 
 module.exports = router;

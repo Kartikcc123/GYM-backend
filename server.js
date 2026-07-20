@@ -11,8 +11,13 @@ connectDB();
 const app = express();
 
 // Middlewares
+app.use(cors({
+    origin: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    credentials: true,
+}));
 app.use(express.json());
-app.use(cors());
 app.use(helmet({ crossOriginResourcePolicy: false })); // Allow loading images from different origins
 app.use(morgan('dev'));
 
