@@ -445,6 +445,21 @@ exports.updateMe = async (req, res) => {
         delete updates.tenantId;
         delete updates.isActive;
 
+        if (req.user.role === 'User' && updates.assignedTrainer) {
+            const trainer = await User.findOne({
+                _id: updates.assignedTrainer,
+                tenantId: req.user.tenantId,
+                role: 'Trainer',
+                isActive: true,
+                hasAccess: true
+            });
+            if (!trainer) {
+                return res.status(400).json({ success: false, error: 'Selected trainer is not available in your gym' });
+            }
+        } else if (req.user.role !== 'User') {
+            delete updates.assignedTrainer;
+        }
+
         const user = await User.findByIdAndUpdate(req.user.id, updates, { new: true, runValidators: true });
         res.status(200).json({ success: true, data: user });
     } catch (error) {

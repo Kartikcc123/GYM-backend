@@ -38,6 +38,7 @@ app.use('/api/v1/attendance', require('./src/routes/attendanceRoutes'));
 app.use('/api/v1/products', require('./src/routes/productRoutes'));
 app.use('/api/v1/payments', require('./src/routes/paymentRoutes'));
 app.use('/api/v1/admin', require('./src/routes/adminUserRoutes'));
+app.use('/api/v1/trainer', require('./src/routes/trainerRoutes'));
 app.use('/api/v1/superadmin', require('./src/routes/superadmin/index'));
 app.use('/api/v1/upload', require('./src/routes/uploadRoutes'));
 
