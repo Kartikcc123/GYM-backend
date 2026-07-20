@@ -100,11 +100,11 @@ exports.checkMobile = async (req, res) => {
         }
 
         if (user.isActive === false) {
-            return res.status(403).json({ success: false, message: 'Account disabled. Contact your gym administrator.' });
+            return res.status(403).json({ success: false, error: 'Account disabled. Contact your gym administrator.' });
         }
         
         if (user.hasAccess === false) {
-            return res.status(403).json({ success: false, message: 'Please contact with gym administrator' });
+            return res.status(403).json({ success: false, error: 'Account access is disabled. Please contact your gym administrator.' });
         }
 
         res.status(200).json({
