@@ -39,6 +39,9 @@ const orderSchema = new mongoose.Schema({
         enum: ['Pending', 'Completed', 'Failed'],
         default: 'Pending'
     },
+    completedAt: {
+        type: Date
+    },
     orderStatus: {
         type: String,
         enum: ['Processing', 'Shipped', 'Delivered', 'Cancelled'],

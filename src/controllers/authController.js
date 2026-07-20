@@ -1,6 +1,7 @@
 const User = require('../models/User');
 
 const Tenant = require('../models/Tenant');
+const Order = require('../models/Order');
 
 // Helper to get token from model and send response
 const sendTokenResponse = async (user, statusCode, res) => {
@@ -383,9 +384,47 @@ exports.resetPin = async (req, res) => {
 exports.getMe = async (req, res) => {
     try {
         const user = await User.findById(req.user.id);
+        let subscription = null;
+        if (user && user.role === 'GymAdmin' && user.tenantId) {
+            const tenant = await Tenant.findOne({ subdomain: user.tenantId }).populate('subscriptionPlan');
+            if (tenant) {
+                const now = new Date();
+                const effectiveStatus = tenant.subscriptionExpiry && tenant.subscriptionExpiry <= now
+                    ? 'expired'
+                    : tenant.subscriptionStatus;
+                if (effectiveStatus !== tenant.subscriptionStatus) {
+                    tenant.subscriptionStatus = effectiveStatus;
+                    await tenant.save();
+                }
+                const latestPayment = await Order.findOne({
+                    tenantId: user.tenantId,
+                    orderType: 'Subscription'
+                }).sort({ createdAt: -1 });
+
+                subscription = {
+                    status: effectiveStatus,
+                    expiry: tenant.subscriptionExpiry,
+                    plan: tenant.subscriptionPlan ? {
+                        id: tenant.subscriptionPlan._id,
+                        name: tenant.subscriptionPlan.name,
+                        priceMonthly: tenant.subscriptionPlan.priceMonthly,
+                        priceYearly: tenant.subscriptionPlan.priceYearly
+                    } : null,
+                    latestPayment: latestPayment ? {
+                        status: latestPayment.paymentStatus,
+                        amount: latestPayment.totalAmount,
+                        paymentId: latestPayment.paymentId,
+                        paidAt: latestPayment.completedAt || latestPayment.createdAt
+                    } : null
+                };
+            }
+        }
         res.status(200).json({
             success: true,
-            data: user
+            data: {
+                ...user.toObject(),
+                subscription
+            }
         });
     } catch (error) {
         res.status(400).json({ success: false, error: error.message });

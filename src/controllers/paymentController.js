@@ -1,6 +1,7 @@
 const Razorpay = require('razorpay');
 const Order = require('../models/Order');
 const Tenant = require('../models/Tenant');
+const crypto = require('crypto');
 
 const razorpay = new Razorpay({
     key_id: process.env.RAZORPAY_KEY_ID || 'dummy_key',
@@ -12,7 +13,19 @@ const razorpay = new Razorpay({
 // @access  Private
 exports.createOrder = async (req, res) => {
     try {
-        const { amount, products, orderType } = req.body;
+        let { amount, products, orderType } = req.body;
+
+        if (orderType === 'Subscription') {
+            if (req.user.role !== 'GymAdmin') {
+                return res.status(403).json({ success: false, error: 'Only a gym admin can purchase a SaaS subscription' });
+            }
+            amount = 999;
+            products = [];
+        }
+        if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+            return res.status(400).json({ success: false, error: 'Invalid payment amount' });
+        }
+        amount = Number(amount);
 
         const options = {
             amount: amount * 100, // Amount in paise
@@ -33,7 +46,12 @@ exports.createOrder = async (req, res) => {
             paymentStatus: 'Pending'
         });
 
-        res.status(200).json({ success: true, razorpayOrder, dbOrderId: dbOrder._id });
+        res.status(200).json({
+            success: true,
+            razorpayOrder,
+            dbOrderId: dbOrder._id,
+            keyId: process.env.RAZORPAY_KEY_ID
+        });
     } catch (error) {
         res.status(400).json({ success: false, error: error.message });
     }
@@ -46,20 +64,49 @@ exports.verifyPayment = async (req, res) => {
     try {
         const { razorpay_order_id, razorpay_payment_id, razorpay_signature, dbOrderId } = req.body;
         
-        // Normally we'd verify the signature here using crypto
-        
-        const order = await Order.findByIdAndUpdate(dbOrderId, {
-            paymentStatus: 'Completed',
-            paymentId: razorpay_payment_id
-        }, { new: true });
+        if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !dbOrderId) {
+            return res.status(400).json({ success: false, error: 'Incomplete payment verification data' });
+        }
+
+        const order = await Order.findOne({
+            _id: dbOrderId,
+            userId: req.user.id,
+            tenantId: req.user.tenantId,
+            paymentStatus: 'Pending'
+        });
+        if (!order || order.paymentId !== razorpay_order_id) {
+            return res.status(400).json({ success: false, error: 'Invalid or already processed order' });
+        }
+
+        const expectedSignature = crypto
+            .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+            .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+            .digest('hex');
+        const supplied = Buffer.from(razorpay_signature, 'utf8');
+        const expected = Buffer.from(expectedSignature, 'utf8');
+        if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+            return res.status(400).json({ success: false, error: 'Payment signature verification failed' });
+        }
+
+        order.paymentStatus = 'Completed';
+        order.paymentId = razorpay_payment_id;
+        order.completedAt = new Date();
+        await order.save();
 
         // If it was a subscription payment, update the Tenant status
         if (order && order.orderType === 'Subscription') {
-            await Tenant.findOneAndUpdate(
-                { subdomain: order.tenantId },
-                { subscriptionStatus: 'active' },
-                { new: true }
-            );
+            const tenant = await Tenant.findOne({ subdomain: order.tenantId });
+            if (tenant) {
+                const now = new Date();
+                const currentExpiry = tenant.subscriptionExpiry && tenant.subscriptionExpiry > now
+                    ? tenant.subscriptionExpiry
+                    : now;
+                const renewedUntil = new Date(currentExpiry);
+                renewedUntil.setDate(renewedUntil.getDate() + 30);
+                tenant.subscriptionStatus = 'active';
+                tenant.subscriptionExpiry = renewedUntil;
+                await tenant.save();
+            }
         }
 
         res.status(200).json({ success: true, data: order });

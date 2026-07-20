@@ -26,6 +26,31 @@ exports.protect = async (req, res, next) => {
             return res.status(401).json({ success: false, error: 'User not found' });
         }
 
+        const userTenantId = req.user.tenantId?.toString();
+        const tokenTenantId = decoded.tenantId?.toString();
+        const headerTenantId = req.tenantId?.toString();
+
+        // Never trust a stale token or client-selected tenant for protected
+        // routes. The authenticated user's tenant in the database is canonical.
+        if (req.user.role !== 'SuperAdmin') {
+            if (!userTenantId || tokenTenantId !== userTenantId) {
+                return res.status(401).json({
+                    success: false,
+                    error: 'Your gym session is stale. Please log in again.'
+                });
+            }
+
+            if (headerTenantId && headerTenantId !== userTenantId) {
+                return res.status(403).json({
+                    success: false,
+                    error: 'Tenant mismatch. You are not authorized to access this gym data.'
+                });
+            }
+
+            // Downstream code receives only the verified tenant identity.
+            req.tenantId = userTenantId;
+        }
+
         next();
     } catch (err) {
         return res.status(401).json({ success: false, error: 'Not authorized to access this route' });
