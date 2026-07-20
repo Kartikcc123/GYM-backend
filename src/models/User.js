@@ -28,7 +28,8 @@ const userSchema = new mongoose.Schema({
     },
     mobileNumber: {
         type: String,
-        required: [true, 'Please add a mobile number']
+        required: [true, 'Please add a mobile number'],
+        match: [/^\d{10}$/, 'Invalid mobile number. Enter exactly 10 digits.']
     },
     role: {
         type: String,

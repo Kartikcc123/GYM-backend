@@ -11,7 +11,8 @@ const gymRequestSchema = new mongoose.Schema({
     },
     mobileNumber: {
         type: String,
-        required: [true, 'Please provide mobile number']
+        required: [true, 'Please provide mobile number'],
+        match: [/^\d{10}$/, 'Invalid mobile number. Enter exactly 10 digits.']
     },
     email: {
         type: String,

@@ -23,7 +23,8 @@ const tenantSchema = new mongoose.Schema({
     },
     phone: {
         type: String,
-        required: true
+        required: true,
+        match: [/^\d{10}$/, 'Invalid mobile number. Enter exactly 10 digits.']
     },
     subscriptionStatus: {
         type: String,
