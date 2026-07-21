@@ -7,10 +7,10 @@ const User = require('../models/User');
 // @access  Private (GymAdmin)
 exports.addMember = async (req, res) => {
     try {
-        const { name, mobileNumber, password, fitnessGoal, dietPreference, gender, membershipPlan, assignedTrainer } = req.body;
+        const { name, email, mobileNumber, password, fitnessGoal, dietPreference, gender, membershipPlan, assignedTrainer } = req.body;
 
-        if (!name || !mobileNumber || !password || password.length < 6) {
-            return res.status(400).json({ success: false, error: 'Please provide name, mobile number, and a password of at least 6 characters' });
+        if (!name || !email || !mobileNumber || !password || password.length < 6) {
+            return res.status(400).json({ success: false, error: 'Please provide name, email, mobile number, and a password of at least 6 characters' });
         }
 
         let user = await User.findOne({ mobileNumber });
@@ -27,6 +27,7 @@ exports.addMember = async (req, res) => {
 
         user = await User.create({
             name,
+            email: email.trim().toLowerCase(),
             mobileNumber,
             role: 'User',
             tenantId: req.user.tenantId,
@@ -102,10 +103,10 @@ exports.deleteMember = async (req, res) => {
 // @access  Private (GymAdmin)
 exports.addTrainer = async (req, res) => {
     try {
-        const { name, mobileNumber, password, gender, experience, specialization } = req.body;
+        const { name, email, mobileNumber, password, gender, experience, specialization } = req.body;
 
-        if (!name || !mobileNumber || !password || password.length < 6) {
-            return res.status(400).json({ success: false, error: 'Please provide name, mobile number, and a password of at least 6 characters' });
+        if (!name || !email || !mobileNumber || !password || password.length < 6) {
+            return res.status(400).json({ success: false, error: 'Please provide name, email, mobile number, and a password of at least 6 characters' });
         }
 
         let user = await User.findOne({ mobileNumber });
@@ -122,6 +123,7 @@ exports.addTrainer = async (req, res) => {
 
         user = await User.create({
             name,
+            email: email.trim().toLowerCase(),
             mobileNumber,
             role: 'Trainer',
             tenantId: req.user.tenantId,
@@ -154,9 +156,14 @@ exports.getTrainers = async (req, res) => {
 // @access  Private (GymAdmin)
 exports.updateTrainer = async (req, res) => {
     try {
+        const updates = { ...req.body };
+        if (typeof updates.email === 'string') updates.email = updates.email.trim().toLowerCase();
+        delete updates.tenantId;
+        delete updates.role;
+        delete updates.mobileNumber;
         const user = await User.findOneAndUpdate(
             { _id: req.params.id, tenantId: req.user.tenantId, role: 'Trainer' },
-            req.body,
+            updates,
             { new: true, runValidators: true }
         );
         if (!user) {
