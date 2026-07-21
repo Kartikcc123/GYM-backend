@@ -1,5 +1,6 @@
 const User = require('../models/User');
-const { sendPasswordResetOtp } = require('../utils/emailService');
+// TEMPORARILY DISABLED until VPS deployment:
+// const { sendPasswordResetOtp } = require('../utils/emailService');
 
 const Tenant = require('../models/Tenant');
 const Order = require('../models/Order');
@@ -164,7 +165,7 @@ exports.sendOtp = async (req, res) => {
     }
 };
 
-// @desc    Send password recovery OTP to the registered email
+// @desc    Generate temporary fixed password recovery OTP
 // @route   POST /api/v1/auth/forgot-password
 // @access  Public
 exports.forgotPassword = async (req, res) => {
@@ -174,27 +175,14 @@ exports.forgotPassword = async (req, res) => {
         if (!user || user.isActive === false || user.hasAccess === false) {
             return res.status(404).json({ success: false, error: 'Active account not found' });
         }
-        if (!user.email) {
-            return res.status(400).json({ success: false, error: 'No email is registered with this account. Contact your gym admin.' });
-        }
-
-        const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-        user.otpCode = otpCode;
+        // TEMPORARY DEVELOPMENT FLOW: restore sendPasswordResetOtp on VPS.
+        // const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+        // await sendPasswordResetOtp({ email: user.email, name: user.name, otp: otpCode });
+        user.otpCode = '1234';
         user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
         await user.save({ validateBeforeSave: false });
 
-        try {
-            await sendPasswordResetOtp({ email: user.email, name: user.name, otp: otpCode });
-        } catch (mailError) {
-            user.otpCode = undefined;
-            user.otpExpiry = undefined;
-            await user.save({ validateBeforeSave: false });
-            throw mailError;
-        }
-
-        const [local, domain] = user.email.split('@');
-        const maskedEmail = `${local.slice(0, 2)}***@${domain}`;
-        res.status(200).json({ success: true, message: `OTP sent to ${maskedEmail}`, maskedEmail });
+        res.status(200).json({ success: true, message: 'Use OTP 1234 to reset the password' });
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
     }
