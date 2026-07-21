@@ -100,6 +100,12 @@ exports.checkMobile = async (req, res) => {
             return res.status(200).json({ exists: false });
         }
 
+        // Deleted members/trainers are intentionally invisible to login
+        // discovery, so their number can start a fresh gym registration.
+        if (user.isActive === false && ['User', 'Trainer'].includes(user.role)) {
+            return res.status(200).json({ exists: false });
+        }
+
         if (user.isActive === false) {
             return res.status(403).json({ success: false, error: 'Account disabled. Contact your gym administrator.' });
         }

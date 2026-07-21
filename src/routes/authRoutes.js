@@ -26,10 +26,16 @@ const otpLimiter = rateLimit({
     message: { success: false, error: 'Too many OTP requests from this IP, please try again after 10 minutes' }
 });
 
+const passwordSetupLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    max: 20,
+    message: { success: false, error: 'Too many password verification attempts. Please try again after 10 minutes.' }
+});
+
 // Public Mobile/PIN Auth Routes
 router.post('/check-mobile', checkMobile);
-router.post('/setup-pin-with-password', otpLimiter, setupPinWithPassword);
-router.post('/verify-initial-password', otpLimiter, verifyInitialPassword);
+router.post('/setup-pin-with-password', passwordSetupLimiter, setupPinWithPassword);
+router.post('/verify-initial-password', passwordSetupLimiter, verifyInitialPassword);
 router.post('/send-otp', otpLimiter, sendOtp);
 router.post('/verify-otp', verifyOtp);
 router.post('/create-pin', createPin);
