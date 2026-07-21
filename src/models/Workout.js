@@ -17,25 +17,9 @@ const workoutSchema = new mongoose.Schema({
     description: {
         type: String
     },
-    contentType: {
-        type: String,
-        enum: ['Video', 'Exercise'],
-        default: 'Video'
-    },
     category: {
         type: String,
         enum: ['Cardio', 'Strength', 'Flexibility', 'HIIT', 'Other']
-    },
-    videoUrl: {
-        type: String
-    },
-    durationSeconds: {
-        type: Number,
-        min: 0,
-        default: 0
-    },
-    thumbnailUrl: {
-        type: String
     },
     assignedUsers: [{
         type: mongoose.Schema.Types.ObjectId,

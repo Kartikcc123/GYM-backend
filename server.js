@@ -4,9 +4,11 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const connectDB = require('./src/config/db');
+const { startVideoReplacementCleanup } = require('./src/services/videoReplacementCleanupService');
 
 // Connect to Database
 connectDB();
+startVideoReplacementCleanup();
 
 const app = express();
 
@@ -37,6 +39,7 @@ app.use(identifyTenant);
 app.use('/api/v1/tenant', require('./src/routes/tenantRoutes'));
 app.use('/api/v1/auth', require('./src/routes/authRoutes'));
 app.use('/api/v1/workouts', require('./src/routes/workoutRoutes'));
+app.use('/api/v1/videos', require('./src/routes/videoRoutes'));
 app.use('/api/v1/diet', require('./src/routes/dietRoutes'));
 app.use('/api/v1/attendance', require('./src/routes/attendanceRoutes'));
 app.use('/api/v1/products', require('./src/routes/productRoutes'));

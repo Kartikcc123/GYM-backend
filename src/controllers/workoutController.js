@@ -6,20 +6,17 @@ const User = require('../models/User');
 // @access  Private (Trainer/Admin)
 exports.createWorkout = async (req, res) => {
     try {
-        const { title, description, category, assignedUsers, durationSeconds } = req.body;
-        const contentType = req.body.contentType === 'Exercise' ? 'Exercise' : 'Video';
-        
-        // Use multer-s3 URL if file uploaded, else fallback to body videoUrl (for testing)
-        const videoUrl = req.file ? req.file.location : req.body.videoUrl;
-
-        const parsedDuration = Number(durationSeconds || 0);
-        if (contentType === 'Video' && (!title || !videoUrl || !Number.isInteger(parsedDuration) || parsedDuration < 1)) {
-            return res.status(400).json({ success: false, error: 'Please provide title, video URL, and duration in seconds' });
+        if (req.body.contentType !== 'Exercise') {
+            return res.status(410).json({
+                success: false,
+                error: 'URL-based videos are no longer supported. Use /api/v1/videos.'
+            });
         }
+        const { title, description, category, assignedUsers } = req.body;
 
         let parsedSteps = req.body.steps || [];
         if (typeof parsedSteps === 'string') parsedSteps = JSON.parse(parsedSteps);
-        if (contentType === 'Exercise' && (!title || !description?.trim() || !Array.isArray(parsedSteps) || parsedSteps.length === 0)) {
+        if (!title || !description?.trim() || !Array.isArray(parsedSteps) || parsedSteps.length === 0) {
             return res.status(400).json({ success: false, error: 'Please provide title, instructions, and at least one exercise image' });
         }
         parsedSteps = Array.isArray(parsedSteps) ? parsedSteps.map((step, index) => ({
@@ -27,7 +24,7 @@ exports.createWorkout = async (req, res) => {
             caption: step.caption || '',
             order: Number.isInteger(Number(step.order)) ? Number(step.order) : index
         })).filter((step) => step.imageUrl).sort((a, b) => a.order - b.order) : [];
-        if (contentType === 'Exercise' && parsedSteps.length === 0) {
+        if (parsedSteps.length === 0) {
             return res.status(400).json({ success: false, error: 'At least one valid exercise image is required' });
         }
 
@@ -57,12 +54,8 @@ exports.createWorkout = async (req, res) => {
             title,
             description,
             category,
-            contentType,
-            videoUrl: contentType === 'Video' ? videoUrl : undefined,
-            durationSeconds: parsedDuration,
-            thumbnailUrl: req.body.thumbnailUrl,
             assignedUsers: parsedAssignedUsers,
-            steps: contentType === 'Exercise' ? parsedSteps : []
+            steps: parsedSteps
         });
 
         res.status(201).json({ success: true, data: workout });
@@ -94,6 +87,12 @@ exports.deleteWorkout = async (req, res) => {
 // @access  Private
 exports.getWorkouts = async (req, res) => {
     try {
+        if (req.query.type && req.query.type !== 'Exercise') {
+            return res.status(410).json({
+                success: false,
+                error: 'This content type is no longer available on the workouts endpoint.'
+            });
+        }
         const filters = [{ tenantId: req.user.tenantId }];
         
         // If user is a normal User, show global workouts (no users assigned) or specifically assigned
@@ -101,15 +100,6 @@ exports.getWorkouts = async (req, res) => {
             filters.push({ $or: [
                 { assignedUsers: { $size: 0 } },
                 { assignedUsers: req.user.id }
-            ] });
-        }
-
-        if (req.query.type === 'Exercise') {
-            filters.push({ contentType: 'Exercise' });
-        } else if (req.query.type === 'Video') {
-            filters.push({ $or: [
-                { contentType: 'Video' },
-                { contentType: { $exists: false }, videoUrl: { $exists: true, $ne: '' } }
             ] });
         }
 
