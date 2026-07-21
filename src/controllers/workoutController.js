@@ -1,4 +1,5 @@
 const Workout = require('../models/Workout');
+const User = require('../models/User');
 
 // @desc    Create new workout/video
 // @route   POST /api/v1/workouts
@@ -6,13 +7,48 @@ const Workout = require('../models/Workout');
 exports.createWorkout = async (req, res) => {
     try {
         const { title, description, category, assignedUsers, durationSeconds } = req.body;
+        const contentType = req.body.contentType === 'Exercise' ? 'Exercise' : 'Video';
         
         // Use multer-s3 URL if file uploaded, else fallback to body videoUrl (for testing)
         const videoUrl = req.file ? req.file.location : req.body.videoUrl;
 
-        const parsedDuration = Number(durationSeconds);
-        if (!title || !videoUrl || !Number.isInteger(parsedDuration) || parsedDuration < 1) {
+        const parsedDuration = Number(durationSeconds || 0);
+        if (contentType === 'Video' && (!title || !videoUrl || !Number.isInteger(parsedDuration) || parsedDuration < 1)) {
             return res.status(400).json({ success: false, error: 'Please provide title, video URL, and duration in seconds' });
+        }
+
+        let parsedSteps = req.body.steps || [];
+        if (typeof parsedSteps === 'string') parsedSteps = JSON.parse(parsedSteps);
+        if (contentType === 'Exercise' && (!title || !description?.trim() || !Array.isArray(parsedSteps) || parsedSteps.length === 0)) {
+            return res.status(400).json({ success: false, error: 'Please provide title, instructions, and at least one exercise image' });
+        }
+        parsedSteps = Array.isArray(parsedSteps) ? parsedSteps.map((step, index) => ({
+            imageUrl: step.imageUrl,
+            caption: step.caption || '',
+            order: Number.isInteger(Number(step.order)) ? Number(step.order) : index
+        })).filter((step) => step.imageUrl).sort((a, b) => a.order - b.order) : [];
+        if (contentType === 'Exercise' && parsedSteps.length === 0) {
+            return res.status(400).json({ success: false, error: 'At least one valid exercise image is required' });
+        }
+
+        let parsedAssignedUsers = [];
+        if (Array.isArray(assignedUsers)) {
+            parsedAssignedUsers = assignedUsers;
+        } else if (typeof assignedUsers === 'string' && assignedUsers.trim()) {
+            parsedAssignedUsers = JSON.parse(assignedUsers);
+        }
+
+        if (parsedAssignedUsers.length > 0) {
+            const validUsers = await User.countDocuments({
+                _id: { $in: parsedAssignedUsers },
+                tenantId: req.user.tenantId,
+                role: 'User',
+                assignedTrainer: req.user.id,
+                isActive: true
+            });
+            if (validUsers !== parsedAssignedUsers.length) {
+                return res.status(400).json({ success: false, error: 'One or more selected members are not assigned to you' });
+            }
         }
 
         const workout = await Workout.create({
@@ -21,9 +57,12 @@ exports.createWorkout = async (req, res) => {
             title,
             description,
             category,
-            videoUrl,
+            contentType,
+            videoUrl: contentType === 'Video' ? videoUrl : undefined,
             durationSeconds: parsedDuration,
-            assignedUsers: assignedUsers ? JSON.parse(assignedUsers) : []
+            thumbnailUrl: req.body.thumbnailUrl,
+            assignedUsers: parsedAssignedUsers,
+            steps: contentType === 'Exercise' ? parsedSteps : []
         });
 
         res.status(201).json({ success: true, data: workout });
@@ -55,15 +94,26 @@ exports.deleteWorkout = async (req, res) => {
 // @access  Private
 exports.getWorkouts = async (req, res) => {
     try {
-        let query = { tenantId: req.user.tenantId };
+        const filters = [{ tenantId: req.user.tenantId }];
         
         // If user is a normal User, show global workouts (no users assigned) or specifically assigned
         if (req.user.role === 'User') {
-            query.$or = [
+            filters.push({ $or: [
                 { assignedUsers: { $size: 0 } },
                 { assignedUsers: req.user.id }
-            ];
+            ] });
         }
+
+        if (req.query.type === 'Exercise') {
+            filters.push({ contentType: 'Exercise' });
+        } else if (req.query.type === 'Video') {
+            filters.push({ $or: [
+                { contentType: 'Video' },
+                { contentType: { $exists: false }, videoUrl: { $exists: true, $ne: '' } }
+            ] });
+        }
+
+        const query = filters.length === 1 ? filters[0] : { $and: filters };
 
         const workouts = await Workout.find(query);
         res.status(200).json({ success: true, count: workouts.length, data: workouts });

@@ -17,18 +17,22 @@ const workoutSchema = new mongoose.Schema({
     description: {
         type: String
     },
+    contentType: {
+        type: String,
+        enum: ['Video', 'Exercise'],
+        default: 'Video'
+    },
     category: {
         type: String,
         enum: ['Cardio', 'Strength', 'Flexibility', 'HIIT', 'Other']
     },
     videoUrl: {
-        type: String, // AWS S3 URL
-        required: true
+        type: String
     },
     durationSeconds: {
         type: Number,
-        required: true,
-        min: 1
+        min: 0,
+        default: 0
     },
     thumbnailUrl: {
         type: String
@@ -36,6 +40,11 @@ const workoutSchema = new mongoose.Schema({
     assignedUsers: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User'
+    }],
+    steps: [{
+        imageUrl: { type: String, required: true },
+        caption: { type: String, default: '' },
+        order: { type: Number, required: true, min: 0 }
     }],
     createdAt: {
         type: Date,
