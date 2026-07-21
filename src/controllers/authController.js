@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Tenant = require('../models/Tenant');
 const Order = require('../models/Order');
 
+
 // Helper to get token from model and send response
 const sendTokenResponse = async (user, statusCode, res) => {
     const token = user.getSignedJwtToken();
@@ -157,6 +158,59 @@ exports.sendOtp = async (req, res) => {
         console.log(`================================\n`);
 
         res.status(200).json({ success: true, message: 'OTP sent successfully' });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+};
+
+// @desc    Send the temporary fixed OTP for password recovery only
+// @route   POST /api/v1/auth/forgot-password
+// @access  Public
+exports.forgotPassword = async (req, res) => {
+    try {
+        const { mobileNumber } = req.body;
+        const user = await User.findOne({ mobileNumber });
+        if (!user || user.isActive === false || user.hasAccess === false) {
+            return res.status(404).json({ success: false, error: 'Active account not found' });
+        }
+
+        // DEVELOPMENT ONLY: replace with the OTP-provider response later.
+        user.otpCode = '1234';
+        user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
+        await user.save({ validateBeforeSave: false });
+
+        console.log(`[DEV FORGOT PASSWORD OTP] ${mobileNumber}: 1234`);
+        res.status(200).json({ success: true, message: 'Password reset OTP generated' });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+};
+
+// @desc    Reset account password after forgot-password OTP verification
+// @route   POST /api/v1/auth/reset-password
+// @access  Public
+exports.resetPassword = async (req, res) => {
+    try {
+        const { mobileNumber, otp, newPassword } = req.body;
+        if (!mobileNumber || !otp || !newPassword || newPassword.length < 6) {
+            return res.status(400).json({ success: false, error: 'Mobile, OTP, and a password of at least 6 characters are required' });
+        }
+
+        const user = await User.findOne({ mobileNumber }).select('+otpCode +otpExpiry +pinHash');
+        if (!user || user.otpCode !== otp || !user.otpExpiry || user.otpExpiry < new Date()) {
+            return res.status(400).json({ success: false, error: 'Invalid or expired OTP' });
+        }
+
+        user.passwordHash = newPassword;
+        user.otpCode = undefined;
+        user.otpExpiry = undefined;
+        user.pinHash = undefined;
+        user.isPinSet = false;
+        user.failedPinAttempts = 0;
+        user.lockUntil = undefined;
+        await user.save();
+
+        res.status(200).json({ success: true, message: 'Password updated successfully' });
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
     }

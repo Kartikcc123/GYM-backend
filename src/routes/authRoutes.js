@@ -15,7 +15,7 @@ const {
     changeMobileVerify,
     getGymTrainers
 } = require('../controllers/authController');
-const { setupPinWithPassword, verifyInitialPassword } = require('../controllers/authController');
+const { setupPinWithPassword, verifyInitialPassword, forgotPassword, resetPassword } = require('../controllers/authController');
 
 const router = express.Router();
 const { protect, tenantIsolation } = require('../middlewares/authMiddleware');
@@ -37,6 +37,8 @@ router.post('/check-mobile', checkMobile);
 router.post('/setup-pin-with-password', passwordSetupLimiter, setupPinWithPassword);
 router.post('/verify-initial-password', passwordSetupLimiter, verifyInitialPassword);
 router.post('/send-otp', otpLimiter, sendOtp);
+router.post('/forgot-password', otpLimiter, forgotPassword);
+router.post('/reset-password', passwordSetupLimiter, resetPassword);
 router.post('/verify-otp', verifyOtp);
 router.post('/create-pin', createPin);
 router.post('/login-pin', loginPin);
