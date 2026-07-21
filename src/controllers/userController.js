@@ -63,9 +63,14 @@ exports.getMembers = async (req, res) => {
 // @access  Private (GymAdmin)
 exports.updateMember = async (req, res) => {
     try {
+        const updates = { ...req.body };
+        if (typeof updates.email === 'string') updates.email = updates.email.trim().toLowerCase();
+        delete updates.tenantId;
+        delete updates.role;
+        delete updates.mobileNumber;
         const user = await User.findOneAndUpdate(
             { _id: req.params.id, tenantId: req.user.tenantId, role: 'User' },
-            req.body,
+            updates,
             { new: true, runValidators: true }
         );
         if (!user) {

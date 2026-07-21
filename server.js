@@ -10,6 +10,10 @@ connectDB();
 
 const app = express();
 
+// Render terminates HTTPS and forwards requests through one reverse-proxy hop.
+// Trust only that nearest proxy so req.ip and express-rate-limit use the real client IP.
+app.set('trust proxy', 1);
+
 // Middlewares
 app.use(cors({
     origin: true,
