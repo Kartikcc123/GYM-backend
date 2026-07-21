@@ -83,7 +83,7 @@ const sendError = (res, error) => {
     if (error?.name === 'CastError') return res.status(400).json({ success: false, error: 'Invalid video id' });
     if (error?.code === 11000) return res.status(409).json({ success: false, error: 'Video object is already registered' });
     if (error?.name === 'ValidationError') return res.status(400).json({ success: false, error: 'Invalid video metadata' });
-    if (error.statusCode && error.statusCode < 500) {
+    if (error.statusCode && (error.statusCode < 500 || error.expose)) {
         return res.status(error.statusCode).json({ success: false, error: error.message });
     }
     console.error('Video module error:', error);
@@ -339,7 +339,16 @@ exports.updateVideo = async (req, res) => {
                 return res.status(409).json({ success: false, error: 'Video changed after this replacement was prepared' });
             }
 
-            const uploaded = await getStorage().getObjectMetadata({ key: replacement.newVideoKey });
+            let uploaded;
+            try {
+                uploaded = await getStorage().getObjectMetadata({ key: replacement.newVideoKey });
+            } catch (error) {
+                if (error?.name === 'NotFound' || error?.$metadata?.httpStatusCode === 404) {
+                    await replacement.deleteOne().catch(() => {});
+                    return res.status(409).json({ success: false, error: 'Replacement upload is missing. Please retry with a new upload.' });
+                }
+                throw error;
+            }
             if (uploaded.contentType !== replacement.mimeType || uploaded.contentLength !== replacement.fileSize ||
                 uploaded.metadata?.gymid !== gymIdFor(req) ||
                 uploaded.metadata?.trainerid !== req.user.id.toString() ||
@@ -380,7 +389,11 @@ exports.updateVideo = async (req, res) => {
                     await getStorage().deleteObject({ key: replacement.newVideoKey })
                         .catch((cleanupError) => console.error('Replacement object rollback failed:', replacement._id, cleanupError.message));
                 }
-                throw Object.assign(new Error('Video replacement failed and was rolled back'), { statusCode: 502, cause: commitError });
+                throw Object.assign(new Error('Video replacement failed and was rolled back'), {
+                    statusCode: 502,
+                    expose: true,
+                    cause: commitError
+                });
             }
 
             replacement.expiresAt = new Date(Date.now() + 5 * 60 * 1000);

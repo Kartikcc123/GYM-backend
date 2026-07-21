@@ -1,8 +1,3 @@
-const REQUIRED_ENVIRONMENT_VARIABLES = [
-    'AWS_REGION',
-    'AWS_S3_BUCKET_NAME'
-];
-
 const readPositiveInteger = (value, fallback, name) => {
     if (value === undefined || value === '') return fallback;
 
@@ -14,9 +9,13 @@ const readPositiveInteger = (value, fallback, name) => {
 };
 
 const getAwsS3Config = (environment = process.env) => {
-    const missing = REQUIRED_ENVIRONMENT_VARIABLES.filter(
-        (name) => !environment[name] || !environment[name].trim()
-    );
+    const region = environment.AWS_REGION?.trim();
+    // Support the bucket key already present in backend/.env as well as the
+    // canonical deployment variable.
+    const bucketName = environment.AWS_S3_BUCKET_NAME?.trim() || environment.AWS_BUCKET_NAME?.trim();
+    const missing = [];
+    if (!region) missing.push('AWS_REGION');
+    if (!bucketName) missing.push('AWS_S3_BUCKET_NAME');
 
     if (missing.length > 0) {
         throw new Error(`Missing AWS S3 environment variables: ${missing.join(', ')}`);
@@ -30,8 +29,8 @@ const getAwsS3Config = (environment = process.env) => {
     }
 
     return Object.freeze({
-        region: environment.AWS_REGION.trim(),
-        bucketName: environment.AWS_S3_BUCKET_NAME.trim(),
+        region,
+        bucketName,
         endpoint: environment.AWS_S3_ENDPOINT?.trim() || undefined,
         forcePathStyle: environment.AWS_S3_FORCE_PATH_STYLE === 'true',
         uploadUrlExpiresIn: readPositiveInteger(
