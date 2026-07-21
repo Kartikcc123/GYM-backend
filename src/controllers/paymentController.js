@@ -1,6 +1,7 @@
 const Razorpay = require('razorpay');
 const Order = require('../models/Order');
 const Tenant = require('../models/Tenant');
+const Product = require('../models/Product');
 const crypto = require('crypto');
 
 const razorpay = new Razorpay({
@@ -21,6 +22,38 @@ exports.createOrder = async (req, res) => {
             }
             amount = 999;
             products = [];
+        } else {
+            if (!Array.isArray(products) || products.length === 0) {
+                return res.status(400).json({ success: false, error: 'Cart is empty' });
+            }
+
+            const productIds = products.map((item) => item.product);
+            const dbProducts = await Product.find({
+                _id: { $in: productIds },
+                tenantId: req.user.tenantId
+            });
+            const productMap = new Map(dbProducts.map((product) => [product._id.toString(), product]));
+
+            let calculatedAmount = 0;
+            const verifiedProducts = [];
+            for (const item of products) {
+                const product = productMap.get(item.product?.toString());
+                const quantity = Number(item.quantity);
+                if (!product || !Number.isInteger(quantity) || quantity < 1) {
+                    return res.status(400).json({ success: false, error: 'Invalid product in cart' });
+                }
+                if (product.stock < quantity) {
+                    return res.status(400).json({ success: false, error: `${product.name} has insufficient stock` });
+                }
+                calculatedAmount += product.price * quantity;
+                verifiedProducts.push({
+                    product: product._id,
+                    quantity,
+                    priceAtPurchase: product.price
+                });
+            }
+            amount = Number(calculatedAmount.toFixed(2));
+            products = verifiedProducts;
         }
         if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
             return res.status(400).json({ success: false, error: 'Invalid payment amount' });
@@ -106,6 +139,20 @@ exports.verifyPayment = async (req, res) => {
                 tenant.subscriptionStatus = 'active';
                 tenant.subscriptionExpiry = renewedUntil;
                 await tenant.save();
+            }
+        } else if (order && order.orderType === 'Product') {
+            for (const item of order.products) {
+                const updated = await Product.findOneAndUpdate(
+                    {
+                        _id: item.product,
+                        tenantId: order.tenantId,
+                        stock: { $gte: item.quantity }
+                    },
+                    { $inc: { stock: -item.quantity } }
+                );
+                if (!updated) {
+                    return res.status(409).json({ success: false, error: 'A product went out of stock during payment' });
+                }
             }
         }
 
