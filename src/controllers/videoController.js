@@ -16,6 +16,7 @@ const ALLOWED_VIDEO_TYPES = Object.freeze({
     'video/x-matroska': '.mkv'
 });
 const MAX_VIDEO_SIZE_BYTES = 500 * 1024 * 1024;
+const WORKOUT_CATEGORIES = Object.freeze(['Cardio', 'Strength', 'Flexibility', 'HIIT', 'Other']);
 const gymIdFor = (req) => req.user.tenantId?.toString();
 const trainerPrefix = (req) => `gyms/${gymIdFor(req)}/trainers/${req.user.id}/videos/`;
 const replacementPrefix = (req) => `${trainerPrefix(req)}replacements/`;
@@ -61,6 +62,13 @@ const videoFields = (body, partial = false) => {
         const description = String(body.description || '').trim();
         if (description.length > 2000) throw Object.assign(new Error('Description is too long'), { statusCode: 400 });
         fields.description = description;
+    }
+    if (!partial || body.category !== undefined) {
+        const category = String(body.category || '').trim();
+        if (!WORKOUT_CATEGORIES.includes(category)) {
+            throw Object.assign(new Error('Invalid workout category'), { statusCode: 400 });
+        }
+        fields.category = category;
     }
     if (!partial || body.duration !== undefined) {
         const duration = Number(body.duration);
@@ -242,7 +250,10 @@ exports.getPlayUrl = async (req, res) => {
 
 exports.deleteVideo = async (req, res) => {
     try {
-        const video = await Video.findOneAndDelete({ _id: req.params.id, gymId: gymIdFor(req) });
+        const deleteFilter = { _id: req.params.id, gymId: gymIdFor(req) };
+        if (req.user.role === 'Trainer') deleteFilter.trainerId = req.user.id;
+
+        const video = await Video.findOneAndDelete(deleteFilter);
         if (!video) return res.status(404).json({ success: false, error: 'Video not found' });
 
         try {

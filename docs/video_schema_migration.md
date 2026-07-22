@@ -8,6 +8,7 @@ any automatic production-data update, unset, rename, or delete operation.
 - `videoKey`
 - `title`
 - `description`
+- `category`
 - `duration`
 - `thumbnail`
 - `mimeType`
@@ -20,6 +21,10 @@ any automatic production-data update, unset, rename, or delete operation.
 
 MongoDB still adds `_id`. Mongoose manages `createdAt` and `updatedAt` through
 schema timestamps.
+
+`category` accepts `Cardio`, `Strength`, `Flexibility`, `HIIT`, or `Other`.
+New records must include it. Existing records are not rewritten automatically;
+the application treats a missing legacy category as `Other`.
 
 ## Legacy-to-canonical mapping
 

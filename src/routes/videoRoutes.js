@@ -24,12 +24,12 @@ router.post('/upload-url', authorize('Trainer'), videoMutationLimiter,
     allowBodyFields('fileName', 'mimeType', 'fileSize'), createUploadUrl);
 router.route('/')
     .post(authorize('Trainer'), videoMutationLimiter,
-        allowBodyFields('uploadId', 'videoKey', 'title', 'description', 'duration', 'thumbnail', 'mimeType'), createVideo)
+        allowBodyFields('uploadId', 'videoKey', 'title', 'description', 'category', 'duration', 'thumbnail', 'mimeType'), createVideo)
     .get(authorize('User', 'Trainer', 'GymAdmin'), getVideos);
 router.get('/:id/play', authorize('User', 'Trainer', 'GymAdmin'), videoPlaybackLimiter, getPlayUrl);
-router.delete('/:id', authorize('GymAdmin'), videoMutationLimiter, deleteVideo);
+router.delete('/:id', authorize('Trainer', 'GymAdmin'), videoMutationLimiter, deleteVideo);
 router.put('/:id', authorize('Trainer'), videoMutationLimiter,
-    allowBodyFields('title', 'description', 'duration', 'thumbnail', 'replacementMimeType', 'replacementFileSize', 'replacementId'),
+    allowBodyFields('title', 'description', 'category', 'duration', 'thumbnail', 'replacementMimeType', 'replacementFileSize', 'replacementId'),
     updateVideo);
 
 module.exports = router;

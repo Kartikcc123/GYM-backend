@@ -18,6 +18,13 @@ const videoSchema = new mongoose.Schema({
         maxlength: 2000,
         default: ''
     },
+    category: {
+        type: String,
+        enum: ['Cardio', 'Strength', 'Flexibility', 'HIIT', 'Other'],
+        required: true,
+        default: 'Other',
+        index: true
+    },
     duration: {
         type: Number,
         required: true,
